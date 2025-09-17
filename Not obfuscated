@@ -1,0 +1,405 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local TextChatService = game:GetService("TextChatService")
+
+local player = Players.LocalPlayer
+
+local isSpamming = false
+local spamConnection = nil
+local spamText = "Hello World!"
+local spamDelay = 1
+local feMode = true
+
+local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+local function sendMessage(message)
+    if feMode then
+        -- FE Mode - Create fake chat message visible only to you
+        pcall(function()
+            -- Try new TextChatService first
+            local textChannels = TextChatService:FindFirstChild("TextChannels")
+            if textChannels then
+                local rbxGeneral = textChannels:FindFirstChild("RBXGeneral")
+                if rbxGeneral then
+                    -- Create a fake TextChatMessage that appears in chat
+                    StarterGui:SetCore("ChatMakeSystemMessage", {
+                        Text = message,
+                        Color = Color3.fromRGB(255, 255, 255),
+                        Font = Enum.Font.Gotham,
+                        FontSize = Enum.FontSize.Size14,
+                    })
+                end
+            else
+                -- Fallback to legacy chat
+                StarterGui:SetCore("ChatMakeSystemMessage", {
+                    Text = message,
+                    Color = Color3.fromRGB(255, 255, 255),
+                    Font = Enum.Font.Gotham,
+                    FontSize = Enum.FontSize.Size14,
+                })
+            end
+        end)
+        
+        -- Alternative method for FE chat injection
+        pcall(function()
+            local chatGui = player.PlayerGui:WaitForChild("Chat", 5)
+            if chatGui then
+                -- Try to directly add message to chat display
+                local success = pcall(function()
+                    game:GetService("Chat").Chatted:Fire(player, message, Enum.ChatColor.White)
+                end)
+            end
+        end)
+        
+    else
+        -- Server Mode - Send real chat messages
+        pcall(function()
+            -- New TextChatService method
+            local textChannels = TextChatService:FindFirstChild("TextChannels")
+            if textChannels then
+                local rbxGeneral = textChannels:FindFirstChild("RBXGeneral")
+                if rbxGeneral then
+                    rbxGeneral:SendAsync(message)
+                end
+            end
+        end)
+        
+        -- Legacy chat methods
+        pcall(function()
+            local chatEvents = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+            if chatEvents then
+                local sayMessageRequest = chatEvents:FindFirstChild("SayMessageRequest")
+                if sayMessageRequest then
+                    sayMessageRequest:FireServer(message, "All")
+                end
+            end
+        end)
+        
+        -- Alternative server methods
+        pcall(function()
+            game:GetService("Chat"):Chat(player.Character.Head, message)
+        end)
+        
+        -- Try all possible chat remote events
+        for _, obj in pairs(ReplicatedStorage:GetDescendants()) do
+            if obj:IsA("RemoteEvent") and (obj.Name:lower():find("chat") or obj.Name:lower():find("say")) then
+                pcall(function()
+                    obj:FireServer(message)
+                end)
+                pcall(function()
+                    obj:FireServer(message, "All")
+                end)
+            end
+        end
+    end
+end
+
+local function startSpamming()
+    if spamConnection then return end
+    
+    spamConnection = task.spawn(function()
+        while isSpamming do
+            sendMessage(spamText)
+            task.wait(spamDelay)
+        end
+    end)
+end
+
+local function stopSpamming()
+    if spamConnection then
+        task.cancel(spamConnection)
+        spamConnection = nil
+    end
+end
+
+local function createSpammerGUI()
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "VoidexSpammerGUI"
+    screenGui.Parent = player.PlayerGui
+    screenGui.ResetOnSpawn = false
+    
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Size = isMobile and UDim2.new(0, 350, 0, 380) or UDim2.new(0, 450, 0, 450)
+    mainFrame.Position = isMobile and UDim2.new(0.5, -175, 0.5, -190) or UDim2.new(0.5, -225, 0.5, -225)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 35)
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Parent = screenGui
+    
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, 15)
+    corner.Parent = mainFrame
+    
+    local gradient = Instance.new("UIGradient")
+    gradient.Color = ColorSequence.new{
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 40, 55)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 20, 30))
+    }
+    gradient.Rotation = 45
+    gradient.Parent = mainFrame
+    
+    local titleFrame = Instance.new("Frame")
+    titleFrame.Size = UDim2.new(1, 0, 0, 50)
+    titleFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
+    titleFrame.BorderSizePixel = 0
+    titleFrame.Parent = mainFrame
+    
+    local titleCorner = Instance.new("UICorner")
+    titleCorner.CornerRadius = UDim.new(0, 15)
+    titleCorner.Parent = titleFrame
+    
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Size = UDim2.new(1, -60, 1, 0)
+    titleLabel.Position = UDim2.new(0, 10, 0, 0)
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Text = "VӨIDΣX Chat Spammer"
+    titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+    titleLabel.TextSize = isMobile and 16 or 20
+    titleLabel.Font = Enum.Font.GothamBold
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Center
+    titleLabel.Parent = titleFrame
+    
+    local closeButton = Instance.new("TextButton")
+    closeButton.Size = UDim2.new(0, 30, 0, 30)
+    closeButton.Position = UDim2.new(1, -40, 0, 10)
+    closeButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+    closeButton.Text = "X"
+    closeButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    closeButton.TextSize = 16
+    closeButton.Font = Enum.Font.GothamBold
+    closeButton.BorderSizePixel = 0
+    closeButton.Parent = titleFrame
+    
+    local closeCorner = Instance.new("UICorner")
+    closeCorner.CornerRadius = UDim.new(0, 8)
+    closeCorner.Parent = closeButton
+    
+    local textLabel = Instance.new("TextLabel")
+    textLabel.Size = UDim2.new(1, -20, 0, 25)
+    textLabel.Position = UDim2.new(0, 10, 0, 65)
+    textLabel.BackgroundTransparency = 1
+    textLabel.Text = "Message to Spam:"
+    textLabel.TextColor3 = Color3.fromRGB(200, 200, 220)
+    textLabel.TextSize = isMobile and 12 or 14
+    textLabel.Font = Enum.Font.Gotham
+    textLabel.TextXAlignment = Enum.TextXAlignment.Left
+    textLabel.Parent = mainFrame
+    
+    local textInput = Instance.new("TextBox")
+    textInput.Size = UDim2.new(1, -40, 0, 50)
+    textInput.Position = UDim2.new(0, 20, 0, 95)
+    textInput.BackgroundColor3 = Color3.fromRGB(35, 35, 50)
+    textInput.Text = spamText
+    textInput.PlaceholderText = "Enter message to spam..."
+    textInput.PlaceholderColor3 = Color3.fromRGB(130, 130, 150)
+    textInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+    textInput.TextSize = isMobile and 12 or 14
+    textInput.Font = Enum.Font.Gotham
+    textInput.TextXAlignment = Enum.TextXAlignment.Left
+    textInput.BorderSizePixel = 0
+    textInput.MultiLine = true
+    textInput.TextWrapped = true
+    textInput.Parent = mainFrame
+    
+    local textInputCorner = Instance.new("UICorner")
+    textInputCorner.CornerRadius = UDim.new(0, 8)
+    textInputCorner.Parent = textInput
+    
+    local delayLabel = Instance.new("TextLabel")
+    delayLabel.Size = UDim2.new(1, -20, 0, 25)
+    delayLabel.Position = UDim2.new(0, 10, 0, 165)
+    delayLabel.BackgroundTransparency = 1
+    delayLabel.Text = "Delay (seconds): " .. spamDelay
+    delayLabel.TextColor3 = Color3.fromRGB(200, 200, 220)
+    delayLabel.TextSize = isMobile and 12 or 14
+    delayLabel.Font = Enum.Font.Gotham
+    delayLabel.TextXAlignment = Enum.TextXAlignment.Left
+    delayLabel.Parent = mainFrame
+    
+    local delaySlider = Instance.new("Frame")
+    delaySlider.Size = UDim2.new(1, -40, 0, 25)
+    delaySlider.Position = UDim2.new(0, 20, 0, 195)
+    delaySlider.BackgroundColor3 = Color3.fromRGB(40, 40, 55)
+    delaySlider.BorderSizePixel = 0
+    delaySlider.Parent = mainFrame
+    
+    local sliderCorner = Instance.new("UICorner")
+    sliderCorner.CornerRadius = UDim.new(0, 12)
+    sliderCorner.Parent = delaySlider
+    
+    local sliderButton = Instance.new("TextButton")
+    sliderButton.Size = UDim2.new(0, 25, 1, 0)
+    sliderButton.Position = UDim2.new(0, 20, 0, 0)
+    sliderButton.BackgroundColor3 = Color3.fromRGB(100, 150, 255)
+    sliderButton.Text = ""
+    sliderButton.BorderSizePixel = 0
+    sliderButton.Parent = delaySlider
+    
+    local sliderButtonCorner = Instance.new("UICorner")
+    sliderButtonCorner.CornerRadius = UDim.new(1, 0)
+    sliderButtonCorner.Parent = sliderButton
+    
+    local modeLabel = Instance.new("TextLabel")
+    modeLabel.Size = UDim2.new(1, -20, 0, 25)
+    modeLabel.Position = UDim2.new(0, 10, 0, 240)
+    modeLabel.BackgroundTransparency = 1
+    modeLabel.Text = "Mode: " .. (feMode and "FE (Client Only)" or "Server (Everyone Sees)")
+    modeLabel.TextColor3 = Color3.fromRGB(200, 200, 220)
+    modeLabel.TextSize = isMobile and 12 or 14
+    modeLabel.Font = Enum.Font.Gotham
+    modeLabel.TextXAlignment = Enum.TextXAlignment.Left
+    modeLabel.Parent = mainFrame
+    
+    local modeToggle = Instance.new("TextButton")
+    modeToggle.Size = UDim2.new(0, 130, 0, 40)
+    modeToggle.Position = UDim2.new(0, 20, 0, 270)
+    modeToggle.BackgroundColor3 = feMode and Color3.fromRGB(50, 150, 100) or Color3.fromRGB(150, 50, 100)
+    modeToggle.Text = feMode and "FE Mode" or "Server Mode"
+    modeToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+    modeToggle.TextSize = isMobile and 12 or 14
+    modeToggle.Font = Enum.Font.GothamBold
+    modeToggle.BorderSizePixel = 0
+    modeToggle.Parent = mainFrame
+    
+    local modeCorner = Instance.new("UICorner")
+    modeCorner.CornerRadius = UDim.new(0, 10)
+    modeCorner.Parent = modeToggle
+    
+    local spamButton = Instance.new("TextButton")
+    spamButton.Size = UDim2.new(0, 130, 0, 40)
+    spamButton.Position = UDim2.new(1, -150, 0, 270)
+    spamButton.BackgroundColor3 = Color3.fromRGB(100, 50, 200)
+    spamButton.Text = "Start Spam"
+    spamButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    spamButton.TextSize = isMobile and 12 or 14
+    spamButton.Font = Enum.Font.GothamBold
+    spamButton.BorderSizePixel = 0
+    spamButton.Parent = mainFrame
+    
+    local spamCorner = Instance.new("UICorner")
+    spamCorner.CornerRadius = UDim.new(0, 10)
+    spamCorner.Parent = spamButton
+    
+    local discordButton = Instance.new("TextButton")
+    discordButton.Size = UDim2.new(1, -40, 0, 40)
+    discordButton.Position = UDim2.new(0, 20, 0, 325)
+    discordButton.BackgroundColor3 = Color3.fromRGB(88, 101, 242)
+    discordButton.Text = "Join VOIDEX Discord"
+    discordButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+    discordButton.TextSize = isMobile and 12 or 14
+    discordButton.Font = Enum.Font.GothamBold
+    discordButton.BorderSizePixel = 0
+    discordButton.Parent = mainFrame
+    
+    local discordCorner = Instance.new("UICorner")
+    discordCorner.CornerRadius = UDim.new(0, 10)
+    discordCorner.Parent = discordButton
+    
+    local dragging = false
+    local dragStart = nil
+    local startPos = nil
+    
+    titleFrame.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = mainFrame.Position
+        end
+    end)
+    
+    titleFrame.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    
+    titleFrame.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+    
+    local sliderDragging = false
+    
+    sliderButton.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliderDragging = true
+        end
+    end)
+    
+    UserInputService.InputChanged:Connect(function(input)
+        if sliderDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local mouse = input.Position
+            local sliderPos = delaySlider.AbsolutePosition
+            local relativeX = math.clamp(mouse.X - sliderPos.X, 0, delaySlider.AbsoluteSize.X - 25)
+            local percentage = relativeX / (delaySlider.AbsoluteSize.X - 25)
+            
+            spamDelay = math.max(0.1, percentage * 5)
+            sliderButton.Position = UDim2.new(0, relativeX, 0, 0)
+            delayLabel.Text = "Delay (seconds): " .. math.floor(spamDelay * 10) / 10
+        end
+    end)
+    
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliderDragging = false
+        end
+    end)
+    
+    textInput.FocusLost:Connect(function()
+        spamText = textInput.Text
+    end)
+    
+    modeToggle.MouseButton1Click:Connect(function()
+        feMode = not feMode
+        modeToggle.Text = feMode and "FE Mode" or "Server Mode"
+        modeToggle.BackgroundColor3 = feMode and Color3.fromRGB(50, 150, 100) or Color3.fromRGB(150, 50, 100)
+        modeLabel.Text = "Mode: " .. (feMode and "FE (Client Only)" or "Server (Everyone Sees)")
+    end)
+    
+    spamButton.MouseButton1Click:Connect(function()
+        isSpamming = not isSpamming
+        if isSpamming then
+            spamButton.Text = "Stop Spam"
+            spamButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+            startSpamming()
+        else
+            spamButton.Text = "Start Spam"
+            spamButton.BackgroundColor3 = Color3.fromRGB(100, 50, 200)
+            stopSpamming()
+        end
+    end)
+    
+    discordButton.MouseButton1Click:Connect(function()
+        if setclipboard then
+            setclipboard("https://discord.gg/4J6Dyp9T7g")
+            StarterGui:SetCore("SendNotification", {
+                Title = "VOIDEX Hub",
+                Text = "Discord invite copied to clipboard!",
+                Duration = 3
+            })
+        end
+    end)
+    
+    closeButton.MouseButton1Click:Connect(function()
+        isSpamming = false
+        stopSpamming()
+        screenGui:Destroy()
+    end)
+end
+
+createSpammerGUI()
+
+
+
+
+
+
+
+
+
+
+
